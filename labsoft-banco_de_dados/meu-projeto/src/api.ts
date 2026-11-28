@@ -158,8 +158,8 @@ export function fetchUserProfile(userId: number) {
   })
 }
 
-export function fetchUserBookRecords(userId: number) {
-  return request<UserBookRecord[]>(`/data/livro_usuario?id_usuario=${userId}&offset=0&limit=100`)
+export function fetchUserBookRecords(userId: number, offset = 0) {
+  return request<UserBookRecord[]>(`/data/livro_usuario?id_usuario=${userId}&offset=${offset}&limit=100`)
 }
 
 export async function fetchUserBookRecord(userId: number, bookId: number) {
