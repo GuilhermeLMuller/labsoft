@@ -6,7 +6,6 @@ import SearchResultsPage from "./SearchResultsPage"
 import AdminPage from "./AdminPage"
 import DashboardPage from "./DashboardPage"
 import { fetchBook, fetchUserBookRecords, type BookDetailsResponse, type UserBookRecord } from "./api"
-import { type BookList } from "./shared"
 
 type IconName =
   | "book"
@@ -140,7 +139,6 @@ export default function App() {
   const [currentView, setCurrentView] = useState<"home" | "profile" | "search" | "book" | "admin" | "dashboard">("home")
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null)
   const [lastView, setLastView] = useState<"home" | "search">("home")
-  const [lists, setLists] = useState<BookList[]>([])
   const [downloaded, setDownloaded] = useState<number[]>([])
   const [progress, setProgress] = useState<Record<number, number>>({})
   const [readingBooks, setReadingBooks] = useState<{ book: BookDetailsResponse; page: number }[]>([])
@@ -304,8 +302,6 @@ export default function App() {
           onToggleFavorite={toggleFavorite}
           progress={progress}
           setProgress={updateProgress}
-          lists={lists}
-          setLists={setLists}
           downloaded={downloaded}
           setDownloaded={setDownloaded}
         />
@@ -324,7 +320,6 @@ export default function App() {
         userId={user?.id ?? null}
         downloaded={downloaded}
         favorites={favorites}
-        lists={lists}
         onBack={() => {
           setSelectedBookId(null)
           setCurrentView(lastView)
@@ -341,7 +336,6 @@ export default function App() {
         progress={progress}
         reviews={reviews[selectedBookId] ?? []}
         setDownloaded={setDownloaded}
-        setLists={setLists}
         setProgress={updateProgress}
         user={user?.name ?? null}
       />

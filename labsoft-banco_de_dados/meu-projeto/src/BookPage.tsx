@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { createReview, deleteReview, ensureUserBookRecord, fetchBookReviews, fetchUserBookRecord, setUserFavorite, updateReview, type UserBookRecord } from "./api"
+import { createReview, deleteReview, ensureUserBookRecord, fetchBookReviews, fetchUserBookRecord, setUserFavorite, updateReview, updateUserBookRecord, type UserBookRecord } from "./api"
 import PdfReader from "./PdfReader"
-import { BookCover, Icon, books, type BookList } from "./shared"
+import { BookCover, Icon, books } from "./shared"
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "")
 
@@ -13,8 +13,6 @@ type Props = {
   user: string | null
   favorites: number[]
   onToggleFavorite: (id: number) => void
-  lists: BookList[]
-  setLists: React.Dispatch<React.SetStateAction<BookList[]>>
   downloaded: number[]
   setDownloaded: React.Dispatch<React.SetStateAction<number[]>>
   progress: Record<number, number>
@@ -73,13 +71,15 @@ export default function BookPage(p: Props) {
   }
   const [reading, setReading] = useState<UserBookRecord | null>(null)
   const [openingReader, setOpeningReader] = useState(false)
+  const [readRecord, setReadRecord] = useState<UserBookRecord | null>(null)
+  const [loadingReadRecord, setLoadingReadRecord] = useState(false)
+  const [savingRead, setSavingRead] = useState(false)
   const [stars, setStars] = useState(0)
   const [hover, setHover] = useState(0)
   const [text, setText] = useState("")
   const [reviewError, setReviewError] = useState("")
   const [reviews, setReviews] = useState<Review[]>([])
   const [editingReview, setEditingReview] = useState<Review | null>(null)
-  const [listMenu, setListMenu] = useState(false)
   const [toast, setToast] = useState("")
   const [coverError, setCoverError] = useState(false)
   const [bookInfo, setBookInfo] = useState<{
@@ -139,15 +139,25 @@ export default function BookPage(p: Props) {
   }, [p.bookId, p.userId])
 
   useEffect(() => {
-    if (!p.userId) return
+    setReadRecord(null)
+    if (!p.userId) {
+      setLoadingReadRecord(false)
+      return
+    }
     let active = true
+    setLoadingReadRecord(true)
     ensureUserBookRecord(p.userId, p.bookId)
       .then(() => fetchUserBookRecord(p.userId!, p.bookId))
       .then((record) => {
-        if (active && record?.pagina_lendo) p.setProgress(p.bookId, record.pagina_lendo)
+        if (!active) return
+        setReadRecord(record)
+        if (record?.pagina_lendo) p.setProgress(p.bookId, record.pagina_lendo)
       })
       .catch((error: Error) => {
         if (active) setToast(error.message)
+      })
+      .finally(() => {
+        if (active) setLoadingReadRecord(false)
       })
     return () => {
       active = false
@@ -175,7 +185,6 @@ export default function BookPage(p: Props) {
     window.scrollTo(0, 0)
     setStars(0)
     setText("")
-    setListMenu(false)
   }, [p.bookId])
 
   useEffect(() => {
@@ -232,6 +241,27 @@ export default function BookPage(p: Props) {
       setToast(nextValue ? "Livro favoritado." : "Livro removido dos favoritos.")
     } catch (error) {
       setToast(error instanceof Error ? error.message : "Não foi possível atualizar o favorito.")
+    }
+  }
+
+  const toggleRead = async () => {
+    if (!p.userId) return p.onRequireAuth()
+    setSavingRead(true)
+    try {
+      let record = await fetchUserBookRecord(p.userId, p.bookId)
+      if (!record) {
+        await ensureUserBookRecord(p.userId, p.bookId)
+        record = await fetchUserBookRecord(p.userId, p.bookId)
+      }
+      if (!record) throw new Error("Não foi possível carregar o registro do livro.")
+      const lido = !record.lido
+      await updateUserBookRecord(record, "lido", lido)
+      setReadRecord({ ...record, lido })
+      setToast(lido ? "Livro marcado como lido." : "Livro desmarcado como lido.")
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Não foi possível atualizar a leitura.")
+    } finally {
+      setSavingRead(false)
     }
   }
 
@@ -294,10 +324,6 @@ export default function BookPage(p: Props) {
     }
   }
 
-  const toggleInList = (listId: number) => {
-    p.setLists((ls) => ls.map((l) => (l.id === listId ? { ...l, ids: l.ids.includes(p.bookId) ? l.ids.filter((i) => i !== p.bookId) : [...l.ids, p.bookId] } : l)))
-  }
-
   const related = books.filter((b) => b.id !== p.bookId).sort((a, b) => Number(b.genre === book.genre) - Number(a.genre === book.genre)).slice(0, 4)
 
   return (
@@ -352,6 +378,15 @@ export default function BookPage(p: Props) {
               <button className="inline-flex h-12 items-center gap-2 rounded-full bg-[#245947] px-7 text-sm font-bold text-white transition hover:bg-[#1b4637] disabled:opacity-50" disabled={openingReader} onClick={() => void openReader()} type="button">
                 <Icon className="h-4 w-4" name="book" /> {saved ? `Continuar na página ${saved}` : "Ler agora"}
               </button>
+              <button
+                aria-pressed={readRecord?.id_usuario === p.userId && readRecord?.id_livro === p.bookId && readRecord.lido}
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-[#245947] px-5 text-sm font-bold text-[#245947] transition hover:bg-[#245947]/10 disabled:opacity-50"
+                disabled={Boolean(p.userId && loadingReadRecord) || savingRead}
+                onClick={() => void toggleRead()}
+                type="button"
+              >
+                <Icon className="h-4 w-4" name="check" /> {readRecord?.id_usuario === p.userId && readRecord?.id_livro === p.bookId && readRecord.lido ? "Já li" : "Marcar como lido"}
+              </button>
               <button className="inline-flex h-12 items-center gap-2 rounded-full border border-[#245947] px-6 text-sm font-bold text-[#245947] transition hover:bg-[#245947]/10" onClick={download} type="button">
                 <Icon className="h-4 w-4" name={isDownloaded ? "check" : "download"} /> {isDownloaded ? "Baixado · baixar de novo" : "Baixar para ler offline"}
               </button>
@@ -363,25 +398,6 @@ export default function BookPage(p: Props) {
               >
                 <Icon className="h-4 w-4" filled={isFavorite} name="heart" /> {isFavorite ? "Favoritado" : "Favoritar"}
               </button>
-              <div className="relative">
-                <button aria-expanded={listMenu} className="inline-flex h-12 items-center gap-2 rounded-full border border-[#ccc4b4] px-5 text-sm font-bold text-[#4f4c46] transition hover:border-[#245947] hover:text-[#245947]" onClick={guard(() => setListMenu((o) => !o))} type="button">
-                  <Icon className="h-4 w-4" name="list" /> Adicionar à lista
-                </button>
-                {listMenu && (
-                  <div className="absolute left-0 top-14 z-20 w-64 rounded-2xl border border-[#ded8cb] bg-[#fffdf8] p-2 shadow-[0_18px_40px_rgba(41,30,22,0.16)]">
-                    {p.lists.length === 0 && <p className="px-3 py-3 text-sm text-[#77736a]">Você ainda não tem listas. Crie uma no seu perfil.</p>}
-                    {p.lists.map((l) => {
-                      const inList = l.ids.includes(p.bookId)
-                      return (
-                        <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-[#eee9df]" key={l.id} onClick={() => toggleInList(l.id)} role="menuitemcheckbox" aria-checked={inList} type="button">
-                          <span className={`grid h-5 w-5 place-items-center rounded border ${inList ? "border-[#245947] bg-[#245947] text-white" : "border-[#bfb7a7]"}`}>{inList && <Icon className="h-3.5 w-3.5" name="check" />}</span>
-                          <span className="flex-1 truncate font-medium">{l.name}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
             </div>
             {!p.user && <p className="mt-3 text-sm text-[#77736a]">Entre na sua conta para ler, baixar, favoritar e avaliar.</p>}
 
