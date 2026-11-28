@@ -45,13 +45,15 @@ docker compose down
 
 ## Banco de dados local
 
-Para executar um PostgreSQL no Docker e testar o site sem o banco da faculdade, execute na raiz do repositório:
+Para executar um PostgreSQL no Docker e testar o site sem o banco da faculdade, use o arquivo `labsoft-banco_de_dados/meu-projeto/.env.r2.local` fornecido no repositório. Ele configura o bucket R2 compartilhado para testes, separado do bucket usado com o banco da faculdade.
+
+Na raiz do repositório, execute:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
-O Docker cria o banco, as tabelas e um plano de assinatura inicial. O backend usa esse banco local em vez do endereço configurado em `backend/.env`. Acesse http://localhost:8443, crie uma conta e faça login com ela. O banco começa vazio: contas e livros do servidor da faculdade não são copiados automaticamente.
+O Docker cria o banco, as tabelas e um plano de assinatura inicial. O backend usa esse banco local e o bucket de teste em vez dos valores correspondentes configurados em `backend/.env`. Acesse http://localhost:8443, crie uma conta e faça login com ela. O banco começa vazio: contas e livros do servidor da faculdade não são copiados automaticamente. Os PDFs e as capas cadastrados são enviados ao bucket de teste, compartilhado entre os colegas que usam essa configuração. Como cada banco local gera IDs independentemente, cadastros de livros em computadores diferentes podem sobrescrever arquivos com o mesmo ID nesse bucket; use buckets separados para evitar colisões.
 
 Para verificar os serviços ou consultar os logs do backend:
 

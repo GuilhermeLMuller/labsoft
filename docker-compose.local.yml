@@ -12,6 +12,7 @@ services:
       - ./labsoft-banco_de_dados/database/2-adicionar_titulo_livro.sql:/docker-entrypoint-initdb.d/03-titulo.sql:ro
       - ./labsoft-banco_de_dados/database/3-tirar_capa.sql:/docker-entrypoint-initdb.d/04-capa.sql:ro
       - ./labsoft-banco_de_dados/database/4-adicionar_deletado.sql:/docker-entrypoint-initdb.d/05-deletado.sql:ro
+      - ./labsoft-banco_de_dados/database/5-corrigir_deletado.sql:/docker-entrypoint-initdb.d/06-corrigir-deletado.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U labsoft -d labsoft"]
       interval: 5s
@@ -19,6 +20,8 @@ services:
       retries: 12
 
   backend:
+    env_file:
+      - ./labsoft-banco_de_dados/meu-projeto/.env.r2.local
     environment:
       DATABASE_URL: postgresql+psycopg2://labsoft:labsoft_local@db:5432/labsoft
     depends_on:
