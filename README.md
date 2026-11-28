@@ -2,6 +2,8 @@
 
 O projeto usa um frontend React/Vite, um backend FastAPI e um banco PostgreSQL remoto. O Docker Compose inicia o frontend e o backend; não é necessário instalar PostgreSQL localmente.
 
+Para testar sem acesso ao banco remoto, veja [Banco de dados local](#banco-de-dados-local).
+
 ## Pré-requisitos
 
 - Docker com Docker Compose instalado e em execução.
@@ -40,3 +42,28 @@ Para parar, pressione `Ctrl+C`. Para remover os contêineres criados pelo Compos
 ```bash
 docker compose down
 ```
+
+## Banco de dados local
+
+Para executar um PostgreSQL no Docker e testar o site sem o banco da faculdade, execute na raiz do repositório:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+```
+
+O Docker cria o banco, as tabelas e um plano de assinatura inicial. O backend usa esse banco local em vez do endereço configurado em `backend/.env`. Acesse http://localhost:8443, crie uma conta e faça login com ela. O banco começa vazio: contas e livros do servidor da faculdade não são copiados automaticamente.
+
+Para verificar os serviços ou consultar os logs do backend:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml ps
+docker compose -f docker-compose.yml -f docker-compose.local.yml logs backend
+```
+
+Para parar os serviços, execute:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml down
+```
+
+Os dados locais permanecem salvos em um volume Docker após parar os serviços. Para apagar todos esses dados e começar novamente, use `docker compose -f docker-compose.yml -f docker-compose.local.yml down -v` antes de iniciar de novo. Os scripts de inicialização só são executados quando o volume é criado pela primeira vez.

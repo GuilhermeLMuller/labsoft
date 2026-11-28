@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: labsoft
+      POSTGRES_USER: labsoft
+      POSTGRES_PASSWORD: labsoft_local
+    volumes:
+      - labsoft_postgres:/var/lib/postgresql
+      - ./labsoft-banco_de_dados/database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./labsoft-banco_de_dados/database/adicionar_tipo_assinatura.sql:/docker-entrypoint-initdb.d/02-plano.sql:ro
+      - ./labsoft-banco_de_dados/database/2-adicionar_titulo_livro.sql:/docker-entrypoint-initdb.d/03-titulo.sql:ro
+      - ./labsoft-banco_de_dados/database/3-tirar_capa.sql:/docker-entrypoint-initdb.d/04-capa.sql:ro
+      - ./labsoft-banco_de_dados/database/4-adicionar_deletado.sql:/docker-entrypoint-initdb.d/05-deletado.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labsoft -d labsoft"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    environment:
+      DATABASE_URL: postgresql+psycopg2://labsoft:labsoft_local@db:5432/labsoft
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  labsoft_postgres:

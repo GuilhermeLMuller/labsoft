@@ -102,11 +102,20 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
       setErrors({ profile: "Informe o nome do perfil." })
       return
     }
+    const isFirstProfile = availableUsers.length === 0
+    if (isFirstProfile && (profileAge === "" || !Number.isInteger(profileAge) || profileAge < 18)) {
+      setErrors({ age: "O titular deve ser maior de idade." })
+      return
+    }
+    if (profileAge !== "" && (!Number.isInteger(profileAge) || profileAge < 0 || profileAge > 120)) {
+      setErrors({ age: "Informe uma idade entre 0 e 120 anos." })
+      return
+    }
 
     setIsSubmitting(true)
     setErrors({})
     try {
-      const result = await createUserProfile(subscriptionId, trimmedName, "leitor", profileAge === "" ? undefined : Number(profileAge))
+      const result = await createUserProfile(subscriptionId, trimmedName, isFirstProfile ? "titular" : "leitor", profileAge === "" ? undefined : Number(profileAge))
       onSuccess({
         id: result.user.id,
         name: result.user.name,
@@ -138,6 +147,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
         const response = await register(email.trim(), password, Number(subscriptionTypeId))
         const createdId = response.assinatura?.id ?? null
         setSubscriptionId(createdId)
+        setAvailableUsers([])
         setProfileName(name.trim())
         setProfileAge("")
         setErrors({})
@@ -232,10 +242,11 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
         />
       </Field>
 
-      <Field error={errors.age} label="Idade (opcional)">
+      <Field error={errors.age} label={availableUsers.length === 0 ? "Idade do titular (obrigatória)" : "Idade (opcional)"}>
         <input
           className={inputClass}
           min={0}
+          max={120}
           onChange={(event) => setProfileAge(event.target.value === "" ? "" : Number(event.target.value))}
           placeholder="Ex.: 28"
           type="number"
