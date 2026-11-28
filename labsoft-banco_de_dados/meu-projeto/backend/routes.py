@@ -131,6 +131,7 @@ async def login(login_data: LoginInput):
 
 @app.get("/data/usuarios")
 async def get_usuarios(
+    id_usuario: Optional[int] = Query(None, description="Filtrar por ID do usuário"),
     nome: Optional[str] = Query(None, description="Filtrar por nome"),
     tipo: Optional[str] = Query(None, description="Filtrar por tipo"),
     idade: Optional[int] = Query(None, description="Filtrar por idade"),
@@ -138,7 +139,7 @@ async def get_usuarios(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ):
-    return list_usuarios(nome=nome, tipo=tipo, idade=idade, id_assinatura=id_assinatura, offset=offset, limit=limit)
+    return list_usuarios(nome=nome, tipo=tipo, idade=idade, id_assinatura=id_assinatura, offset=offset, limit=limit, id_usuario=id_usuario)
 
 
 @app.post("/data/usuarios")

@@ -60,6 +60,8 @@ export type UserBookRecord = {
   pagina_lendo: number | null
   favoritado: boolean
   visualizado: boolean
+  data_visualizado?: string | null
+  data_lido?: string | null
 }
 
 export type UserReview = {
@@ -151,15 +153,21 @@ export function register(email: string, password: string, subscriptionTypeId: nu
 }
 
 export function fetchUserProfile(userId: number) {
-  return request<UserProfile[]>(`/data/usuarios?offset=0&limit=100`).then((users) => {
+  return request<UserProfile[]>(`/data/usuarios?id_usuario=${userId}&offset=0&limit=1`).then((users) => {
     const user = users.find((item) => item.id === userId)
     if (!user) throw new Error("Não foi possível carregar o perfil.")
     return user
   })
 }
 
-export function fetchUserBookRecords(userId: number, offset = 0) {
-  return request<UserBookRecord[]>(`/data/livro_usuario?id_usuario=${userId}&offset=${offset}&limit=100`)
+export async function fetchUserBookRecords(userId: number, offset = 0) {
+  const records: UserBookRecord[] = []
+  while (true) {
+    const page = await request<UserBookRecord[]>(`/data/livro_usuario?id_usuario=${userId}&offset=${offset}&limit=100`)
+    records.push(...page)
+    if (page.length < 100) return records
+    offset += page.length
+  }
 }
 
 export async function fetchUserBookRecord(userId: number, bookId: number) {
@@ -214,8 +222,13 @@ export async function setUserFavorite(userId: number, bookId: number, favorited:
   }
 }
 
-export function fetchUserReviews(userId: number) {
-  return request<UserReview[]>(`/data/avaliacoes?id_usuario=${userId}&offset=0&limit=100`)
+export async function fetchUserReviews(userId: number) {
+  const reviews: UserReview[] = []
+  while (true) {
+    const page = await request<UserReview[]>(`/data/avaliacoes?id_usuario=${userId}&offset=${reviews.length}&limit=100`)
+    reviews.push(...page)
+    if (page.length < 100) return reviews
+  }
 }
 
 export function fetchBookReviews(bookId: number) {
@@ -271,5 +284,12 @@ export function updateUserAge(userId: number, age: number) {
   return request<{ message: string }>("/data/usuarios/idade", {
     method: "PATCH",
     body: JSON.stringify({ id_usuario: userId, idade: age }),
+  })
+}
+
+export function deleteUserProfile(userId: number) {
+  return request<{ message: string }>("/data/usuarios", {
+    method: "DELETE",
+    body: JSON.stringify({ id_usuario: userId }),
   })
 }

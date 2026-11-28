@@ -165,10 +165,12 @@ def list_users_by_assinatura(id_assinatura):
         session.close()
 
 
-def list_usuarios(nome = None, tipo = None, idade = None, id_assinatura = None, offset: int = 0, limit: int = 20):
+def list_usuarios(nome = None, tipo = None, idade = None, id_assinatura = None, offset: int = 0, limit: int = 20, id_usuario = None):
     session = SessionLocal()
     try:
         usuarios = session.query(models.Usuario)
+        if id_usuario is not None:
+            usuarios = usuarios.filter(models.Usuario.id_usuario == id_usuario)
         if nome:
             usuarios = usuarios.filter(models.Usuario.nome.ilike(f"%{nome}%"))
         if tipo:

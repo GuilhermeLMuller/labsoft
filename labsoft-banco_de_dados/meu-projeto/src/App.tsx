@@ -6,7 +6,6 @@ import SearchResultsPage from "./SearchResultsPage"
 import AdminPage from "./AdminPage"
 import DashboardPage from "./DashboardPage"
 import { fetchBook, fetchUserBookRecords, type BookDetailsResponse, type UserBookRecord } from "./api"
-import { type BookList } from "./shared"
 
 type IconName =
   | "book"
@@ -140,7 +139,6 @@ export default function App() {
   const [currentView, setCurrentView] = useState<"home" | "profile" | "search" | "book" | "admin" | "dashboard">("home")
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null)
   const [lastView, setLastView] = useState<"home" | "search">("home")
-  const [lists, setLists] = useState<BookList[]>([])
   const [downloaded, setDownloaded] = useState<number[]>([])
   const [progress, setProgress] = useState<Record<number, number>>({})
   const [readingBooks, setReadingBooks] = useState<{ book: BookDetailsResponse; page: number }[]>([])
@@ -268,6 +266,13 @@ export default function App() {
     setFavorites((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
   }
 
+  const logout = () => {
+    setUser(null)
+    setDownloaded([])
+    setMenuOpen(false)
+    setCurrentView("home")
+  }
+
   const openBook = (id: number) => {
     setLastView(currentView === "search" ? "search" : "home")
     setSelectedBookId(id)
@@ -296,16 +301,11 @@ export default function App() {
           name={user.name}
           userId={user.id}
           onBack={() => setCurrentView("home")}
-          onLogout={() => {
-            setUser(null)
-            setCurrentView("home")
-          }}
+          onLogout={logout}
           onOpenBook={openBook}
           onToggleFavorite={toggleFavorite}
           progress={progress}
           setProgress={updateProgress}
-          lists={lists}
-          setLists={setLists}
           downloaded={downloaded}
           setDownloaded={setDownloaded}
         />
@@ -324,7 +324,6 @@ export default function App() {
         userId={user?.id ?? null}
         downloaded={downloaded}
         favorites={favorites}
-        lists={lists}
         onBack={() => {
           setSelectedBookId(null)
           setCurrentView(lastView)
@@ -341,7 +340,6 @@ export default function App() {
         progress={progress}
         reviews={reviews[selectedBookId] ?? []}
         setDownloaded={setDownloaded}
-        setLists={setLists}
         setProgress={updateProgress}
         user={user?.name ?? null}
       />
@@ -363,14 +361,8 @@ export default function App() {
             <a className="font-semibold text-[#245947]" href="#inicio">
               Início
             </a>
-            <a className="transition hover:text-[#245947]" href="#explorar">
-              Explorar
-            </a>
             {user && (
               <>
-                <a className="transition hover:text-[#245947]" href="#biblioteca">
-                  Minha biblioteca
-                </a>
                 <button className="transition hover:text-[#245947]" onClick={() => setCurrentView("profile")} type="button">
                   Meu perfil
                 </button>
@@ -400,14 +392,14 @@ export default function App() {
           {user ? (
             <button
               className="hidden h-10 items-center gap-2 rounded-full border border-[#ddd7ca] bg-white/70 px-3 text-sm font-medium sm:flex"
-              onClick={() => setCurrentView("profile")}
-              title="Abrir meu perfil"
+              onClick={logout}
+              title="Sair da conta"
               type="button"
             >
               <span className="grid h-7 w-7 place-items-center rounded-full bg-[#e7ded0] text-[#6c503d]">
                 <Icon name="user" className="h-4 w-4" />
               </span>
-              {user.name}
+              Sair
             </button>
           ) : (
             <div className="hidden items-center gap-2 sm:flex">
@@ -440,7 +432,7 @@ export default function App() {
         {menuOpen && (
           <nav className="border-t border-[#ded8cb] bg-[#f8f5ef] px-5 py-4 text-sm md:hidden">
             <div className="flex flex-col gap-1">
-              {(user ? ["Início", "Explorar", "Minha biblioteca", "Meu perfil"] : ["Início", "Explorar"]).map((item) => (
+              {(user ? ["Início", "Meu perfil"] : ["Início"]).map((item) => (
                 <a
                   className="rounded-lg px-3 py-2.5 font-medium hover:bg-[#eee9df]"
                   href={item === "Meu perfil" ? "#perfil" : "#inicio"}
@@ -457,6 +449,7 @@ export default function App() {
               ))}
               {user?.type === "administrador" && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df]" onClick={() => { setCurrentView("admin"); setMenuOpen(false) }} type="button">Administrar livros</button>}
               {user?.type === "administrador" && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df]" onClick={() => { setCurrentView("dashboard"); setMenuOpen(false) }} type="button">Dashboard</button>}
+              {user && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df] sm:hidden" onClick={logout} type="button">Sair</button>}
               {!user && (
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#ded8cb] pt-4">
                   <button className="h-11 rounded-full border border-[#245947] font-semibold text-[#245947]" onClick={() => { setMenuOpen(false); setAuthMode("login") }} type="button">Entrar</button>
@@ -651,31 +644,6 @@ export default function App() {
           </div>
         </section>
 
-        {user && (
-        <section className="mx-auto max-w-[1400px] px-5 py-14 sm:px-8 lg:px-12 lg:py-20">
-          <div className="grid overflow-hidden rounded-[24px] bg-[#c76745] text-white lg:grid-cols-[1.15fr_0.85fr]">
-            <div className="px-7 py-10 sm:px-12 lg:px-14 lg:py-14">
-              <Icon name="clock" className="h-7 w-7 text-[#f5d79c]" />
-              <h2 className="mt-5 max-w-md font-serif text-3xl font-semibold leading-tight sm:text-4xl">
-                Todo leitor tem seu próprio ritmo.
-              </h2>
-              <p className="mt-4 max-w-lg text-sm leading-6 text-white/80 sm:text-base">
-                Em março, você leu 428 páginas. São 18% a mais que no mês passado.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 border-t border-white/20 lg:border-l lg:border-t-0">
-              <div className="flex flex-col justify-center border-r border-white/20 p-7 text-center">
-                <strong className="font-serif text-4xl sm:text-5xl">3</strong>
-                <span className="mt-2 text-xs uppercase tracking-[0.14em] text-white/70">Livros lidos</span>
-              </div>
-              <div className="flex flex-col justify-center p-7 text-center">
-                <strong className="font-serif text-4xl sm:text-5xl">12h</strong>
-                <span className="mt-2 text-xs uppercase tracking-[0.14em] text-white/70">Tempo de leitura</span>
-              </div>
-            </div>
-          </div>
-        </section>
-        )}
       </main>
 
       <footer className="border-t border-[#ddd7ca] py-8">
