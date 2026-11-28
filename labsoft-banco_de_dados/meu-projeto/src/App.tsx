@@ -5,7 +5,7 @@ import ProfilePage from "./ProfilePage"
 import SearchResultsPage from "./SearchResultsPage"
 import AdminPage from "./AdminPage"
 import DashboardPage from "./DashboardPage"
-import { fetchUserBookRecords } from "./api"
+import { fetchBook, fetchUserBookRecords, type BookDetailsResponse, type UserBookRecord } from "./api"
 import { type BookList } from "./shared"
 
 type IconName =
@@ -84,59 +84,6 @@ function Icon({ name, className = "h-5 w-5", filled = false }: { name: IconName;
   )
 }
 
-const books = [
-  {
-    id: 1,
-    title: "A Vida Invisível",
-    author: "Marta Reis",
-    genre: "Romance",
-    rating: "4,8",
-    color: "from-[#2f604d] to-[#183b2e]",
-    accent: "#e9d5a5",
-    mark: "um romance",
-  },
-  {
-    id: 2,
-    title: "Além das Montanhas",
-    author: "Caio Tavares",
-    genre: "Aventura",
-    rating: "4,7",
-    color: "from-[#cb754a] to-[#8e3f31]",
-    accent: "#f9e1b8",
-    mark: "uma jornada",
-  },
-  {
-    id: 3,
-    title: "O Jardim de Inverno",
-    author: "Helena Duarte",
-    genre: "Romance",
-    rating: "4,9",
-    color: "from-[#768d84] to-[#344d46]",
-    accent: "#eff1df",
-    mark: "memórias",
-  },
-  {
-    id: 4,
-    title: "Breve História do Tempo",
-    author: "André Lins",
-    genre: "Ciência",
-    rating: "4,6",
-    color: "from-[#293a60] to-[#161d35]",
-    accent: "#dbd5be",
-    mark: "ideias",
-  },
-  {
-    id: 5,
-    title: "O Último Café",
-    author: "Luiza Mota",
-    genre: "Contos",
-    rating: "4,5",
-    color: "from-[#a45437] to-[#5b2d24]",
-    accent: "#f5dfbe",
-    mark: "encontros",
-  },
-]
-
 const api = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "")
 const RECOMMENDATIONS_PAGE_SIZE = 20
 
@@ -161,7 +108,7 @@ function splitGenres(genero: string | null) {
   return (genero ?? "").split(";").map((item) => item.trim()).filter(Boolean)
 }
 
-function RecommendedCover({ book }: { book: Recommendation }) {
+function RecommendedCover({ book }: { book: Pick<BookDetailsResponse, "id" | "titulo" | "autor"> }) {
   const [failed, setFailed] = useState(false)
   return (
     <div className="relative aspect-[3/4.35] overflow-hidden rounded-md bg-gradient-to-br from-[#2f604d] to-[#183b2e] shadow-[0_14px_30px_rgba(41,30,22,0.16)]">
@@ -183,30 +130,6 @@ function RecommendedCover({ book }: { book: Recommendation }) {
   )
 }
 
-function BookCover({ book, compact = false }: { book: (typeof books)[number]; compact?: boolean }) {
-  return (
-    <div
-      className={`relative overflow-hidden rounded-md bg-gradient-to-br ${book.color} ${compact ? "aspect-[3/4.15]" : "aspect-[3/4.35]"} shadow-[0_14px_30px_rgba(41,30,22,0.16)]`}
-    >
-      <div className="absolute inset-y-0 left-0 w-[7%] bg-black/15" />
-      <div className="absolute left-[17%] right-[10%] top-[14%] h-px bg-white/35" />
-      <div className="absolute inset-x-[12%] top-[23%] text-center">
-        <p className="font-serif text-[9px] uppercase tracking-[0.25em] text-white/65 sm:text-[10px]">{book.mark}</p>
-        <h3 className={`${compact ? "mt-2 text-lg" : "mt-3 text-xl sm:text-2xl"} font-serif leading-[1.05] text-white`}>
-          {book.title}
-        </h3>
-      </div>
-      <div
-        className="absolute bottom-[18%] left-1/2 h-12 w-12 -translate-x-1/2 rounded-full border border-white/40 opacity-70"
-        style={{ boxShadow: `inset 0 0 0 8px ${book.accent}22` }}
-      />
-      <p className="absolute inset-x-0 bottom-[8%] text-center text-[8px] uppercase tracking-[0.22em] text-white/70">
-        {book.author}
-      </p>
-    </div>
-  )
-}
-
 export default function App() {
   const [query, setQuery] = useState("")
   const [genre, setGenre] = useState("Todos")
@@ -220,6 +143,9 @@ export default function App() {
   const [lists, setLists] = useState<BookList[]>([])
   const [downloaded, setDownloaded] = useState<number[]>([])
   const [progress, setProgress] = useState<Record<number, number>>({})
+  const [readingBooks, setReadingBooks] = useState<{ book: BookDetailsResponse; page: number }[]>([])
+  const [readingLoading, setReadingLoading] = useState(false)
+  const [readingError, setReadingError] = useState("")
   const [reviews, setReviews] = useState<Record<number, Review[]>>(initialReviews)
   const [recommended, setRecommended] = useState<Recommendation[]>([])
   const [recommendedLoading, setRecommendedLoading] = useState(false)
@@ -247,6 +173,37 @@ export default function App() {
       active = false
     }
   }, [user])
+
+  useEffect(() => {
+    if (!user || currentView !== "home") {
+      setReadingBooks([])
+      setReadingError("")
+      setReadingLoading(false)
+      return
+    }
+    let active = true
+    setReadingBooks([])
+    setReadingLoading(true)
+    setReadingError("")
+    async function loadReadingBooks(userId: number) {
+      const records: UserBookRecord[] = []
+      let batch: UserBookRecord[]
+      do {
+        batch = await fetchUserBookRecords(userId, records.length)
+        records.push(...batch)
+      } while (batch.length === 100)
+      const inProgress = records.filter((record) => !record.lido && (record.lendo || (record.pagina_lendo ?? 0) > 0))
+      return Promise.all(inProgress.map(async (record) => ({
+        book: await fetchBook(record.id_livro),
+        page: record.pagina_lendo && record.pagina_lendo > 0 ? record.pagina_lendo : 1,
+      })))
+    }
+    loadReadingBooks(user.id)
+      .then((items) => { if (active) setReadingBooks(items) })
+      .catch((error: unknown) => { if (active) setReadingError(error instanceof Error ? error.message : "Não foi possível carregar suas leituras.") })
+      .finally(() => { if (active) setReadingLoading(false) })
+    return () => { active = false }
+  }, [user?.id, currentView])
 
   const fetchRecommendations = useCallback(async (userId: number, offset: number) => {
     const response = await fetch(`${api}/data/usuarios/${userId}/recomendacoes?offset=${offset}&limit=${RECOMMENDATIONS_PAGE_SIZE}`)
@@ -571,36 +528,34 @@ export default function App() {
               Ver biblioteca <Icon name="chevron" className="h-4 w-4" />
             </a>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {books.slice(0, 2).map((book, index) => (
+          {readingLoading ? (
+            <p role="status" className="text-sm text-[#77736a]">Carregando suas leituras...</p>
+          ) : readingError ? (
+            <p role="alert" className="text-sm text-[#a8402b]">{readingError}</p>
+          ) : readingBooks.length === 0 ? (
+            <p className="text-sm text-[#77736a]">Você ainda não tem livros em andamento.</p>
+          ) : <div className="grid gap-4 lg:grid-cols-2">
+            {readingBooks.map(({ book, page }) => (
               <article
                 className="flex min-w-0 gap-5 rounded-2xl border border-[#ded8cb] bg-white/60 p-4 sm:items-center sm:gap-6 sm:p-5"
                 key={book.id}
               >
                 <div className="w-[92px] shrink-0 sm:w-[112px]">
-                  <BookCover book={book} compact />
+                  <RecommendedCover book={book} />
                 </div>
                 <div className="min-w-0 flex-1 py-1">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8d6e57]">{book.genre}</span>
-                  <h3 className="mt-1 truncate font-serif text-xl font-semibold">{book.title}</h3>
-                  <p className="mt-1 text-sm text-[#77736a]">{book.author}</p>
-                  <div className="mt-5">
-                    <div className="mb-2 flex items-center justify-between text-xs text-[#77736a]">
-                      <span>Página {index === 0 ? "126 de 284" : "78 de 310"}</span>
-                      <span>{index === 0 ? "44%" : "25%"}</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-[#dfdcd4]">
-                      <div className="h-full rounded-full bg-[#b55f40]" style={{ width: index === 0 ? "44%" : "25%" }} />
-                    </div>
-                  </div>
-                  <button className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#245947]" type="button">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8d6e57]">{book.genero || "Sem gênero"}</span>
+                  <h3 className="mt-1 truncate font-serif text-xl font-semibold">{book.titulo || "Sem título"}</h3>
+                  <p className="mt-1 text-sm text-[#77736a]">{book.autor}</p>
+                  <p className="mt-5 text-xs text-[#77736a]">Página {page}</p>
+                  <button className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#245947]" onClick={() => openBook(book.id)} type="button">
                     <Icon name="book" className="h-4 w-4" />
                     Continuar lendo
                   </button>
                 </div>
               </article>
             ))}
-          </div>
+          </div>}
         </section>
         )}
 
