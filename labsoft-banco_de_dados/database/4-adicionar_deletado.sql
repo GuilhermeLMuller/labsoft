@@ -1,2 +1,2 @@
 alter table livros
-add column deletado boolean;
+add column if not exists deletado boolean;

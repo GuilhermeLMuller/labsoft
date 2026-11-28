@@ -343,7 +343,7 @@ export default function App() {
               <span className="grid h-7 w-7 place-items-center rounded-full bg-[#e7ded0] text-[#6c503d]">
                 <Icon name="user" className="h-4 w-4" />
               </span>
-              {user.name} · Sair
+              {user.name}
             </button>
           ) : (
             <div className="hidden items-center gap-2 sm:flex">

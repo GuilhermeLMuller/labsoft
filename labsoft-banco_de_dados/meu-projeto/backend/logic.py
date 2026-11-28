@@ -389,11 +389,6 @@ def create_user(new_user):
         if not assinatura:
             raise ValueError("Assinatura não encontrada")
 
-        if plan and usuarios_ativos >= plan.maximo_acessos:
-            raise ValueError("Limite de usuários atingido para esta assinatura.")
-
-        _validar_regras_titular(tipo_usuario, idade, eh_primeiro=(usuarios_ativos == 0))
-
         plan = (
             session.query(models.TipoAssinatura)
             .filter(models.TipoAssinatura.id_tipo_assinatura == assinatura.id_tipo_assinatura)
@@ -406,6 +401,8 @@ def create_user(new_user):
         )
         if plan and usuarios_ativos >= plan.maximo_acessos:
             raise ValueError("Limite de usuários atingido para esta assinatura.")
+
+        _validar_regras_titular(tipo_usuario, idade, eh_primeiro=(usuarios_ativos == 0))
 
         usuario = models.Usuario(
             id_assinatura=id_assinatura,
