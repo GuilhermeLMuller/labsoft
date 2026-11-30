@@ -119,6 +119,10 @@ export function fetchSubscriptionPlans() {
   return request<SubscriptionPlan[]>("/auth/plans")
 }
 
+export function fetchGenres() {
+  return request<string[]>("/livros/generos")
+}
+
 export function fetchSubscriptionAccount(subscriptionId: number) {
   return request<SubscriptionAccount[]>(`/data/assinaturas?id_assinatura=${subscriptionId}&offset=0&limit=1`).then((accounts) => {
     const account = accounts[0]
@@ -266,7 +270,7 @@ export function listUsersBySubscription(subscriptionId: number) {
   return request<UserProfile[]>(`/data/usuarios?id_assinatura=${subscriptionId}`)
 }
 
-export function createUserProfile(subscriptionId: number, name: string, type: string = "leitor", age?: number | null) {
+export function createUserProfile(subscriptionId: number, name: string, type: string = "leitor", age?: number | null, tastes: string[] = []) {
   return request<{ message: string; user: UserProfile }>("/data/usuarios", {
     method: "POST",
     body: JSON.stringify({
@@ -274,7 +278,7 @@ export function createUserProfile(subscriptionId: number, name: string, type: st
       nome: name,
       tipo_usuario: type,
       idade: age ?? null,
-      gostos: [],
+      gostos: tastes,
       estatisticas: {},
     }),
   })

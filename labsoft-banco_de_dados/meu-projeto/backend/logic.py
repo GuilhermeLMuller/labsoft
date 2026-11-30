@@ -1703,7 +1703,7 @@ def recommend_livros(id_usuario: int, offset: int = 0, limit: int = 20):
             q = (
                 session.query(models.Livro, score.label("score"), media.label("media"), votos.label("votos"))
                 .outerjoin(stats, stats.c.id_livro == models.Livro.id_livro)
-                .filter(~models.Livro.id_livro.in_(ja_consumidos))
+                .filter(models.Livro.deletado.is_(False), ~models.Livro.id_livro.in_(ja_consumidos))
             )
             if usuario.idade is not None:
                 q = q.filter(or_(

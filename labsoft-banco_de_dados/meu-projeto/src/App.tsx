@@ -157,15 +157,22 @@ export default function App() {
     setProgress({})
     if (!user) {
       setFavorites([])
+      setDownloaded([])
       return
     }
     let active = true
     fetchUserBookRecords(user.id)
       .then((records) => {
-        if (active) setFavorites(records.filter((record) => record.favoritado).map((record) => record.id_livro))
+        if (active) {
+          setFavorites(records.filter((record) => record.favoritado).map((record) => record.id_livro))
+          setDownloaded(records.filter((record) => record.baixado).map((record) => record.id_livro))
+        }
       })
       .catch(() => {
-        if (active) setFavorites([])
+        if (active) {
+          setFavorites([])
+          setDownloaded([])
+        }
       })
     return () => {
       active = false
@@ -328,7 +335,6 @@ export default function App() {
           setSelectedBookId(null)
           setCurrentView(lastView)
         }}
-        onOpenBook={openBook}
         onRequireAuth={() => setAuthMode("login")}
         onReview={(bookId, review) => {
           setReviews((current) => ({

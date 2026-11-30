@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { createReview, deleteReview, ensureUserBookRecord, fetchBookReviews, fetchUserBookRecord, setUserFavorite, updateReview, updateUserBookRecord, type UserBookRecord } from "./api"
+import { createReview, createUserBookRecord, deleteReview, ensureUserBookRecord, fetchBookReviews, fetchUserBookRecord, setUserFavorite, updateReview, updateUserBookRecord, type UserBookRecord } from "./api"
 import PdfReader from "./PdfReader"
-import { BookCover, Icon, books } from "./shared"
+import { Icon, books } from "./shared"
 
 const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "")
 
@@ -20,7 +20,6 @@ type Props = {
   reviews: Review[]
   onReview: (bookId: number, review: Review) => void
   onRequireAuth: () => void
-  onOpenBook: (id: number) => void
   onBack: () => void
 }
 
@@ -230,8 +229,6 @@ export default function BookPage(p: Props) {
   }, [reviews])
   const maxDist = Math.max(1, ...distribution.map((x) => x.n))
 
-  const guard = (fn: () => void) => () => (p.user ? fn() : p.onRequireAuth())
-
   const toggleFavorite = async () => {
     if (!p.userId) return p.onRequireAuth()
     const nextValue = !isFavorite
@@ -265,19 +262,24 @@ export default function BookPage(p: Props) {
     }
   }
 
-  const download = guard(() => {
-    if (!isDownloaded) p.setDownloaded((x) => [...x, p.bookId])
-    const url = `${API_URL}/livro/${p.bookId}/pdf/download`
-    const link = document.createElement("a")
-    link.href = url
-    link.target = "_blank"
-    link.rel = "noopener noreferrer"
-    link.download = `${(book.title || "livro").replace(/[\\/:*?"<>|]/g, "")}.pdf`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setToast(`Download de “${book.title}” iniciado (${d.size}).`)
-  })
+  const download = async () => {
+    if (!p.userId) return p.onRequireAuth()
+    try {
+      await createUserBookRecord(p.userId, p.bookId, { baixado: true })
+      p.setDownloaded((items) => items.includes(p.bookId) ? items : [...items, p.bookId])
+      const link = document.createElement("a")
+      link.href = `${API_URL}/livro/${p.bookId}/pdf/download`
+      link.target = "_blank"
+      link.rel = "noopener noreferrer"
+      link.download = `${(book.title || "livro").replace(/[\\/:*?"<>|]/g, "")}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setToast(`Download de “${book.title}” iniciado (${d.size}).`)
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Não foi possível registrar o download.")
+    }
+  }
 
   const submitReview = async (e: FormEvent) => {
     e.preventDefault()
@@ -324,7 +326,6 @@ export default function BookPage(p: Props) {
     }
   }
 
-  const related = books.filter((b) => b.id !== p.bookId).sort((a, b) => Number(b.genre === book.genre) - Number(a.genre === book.genre)).slice(0, 4)
 
   return (
     <main>
@@ -508,20 +509,6 @@ export default function BookPage(p: Props) {
               {reviews.length === 0 && <li className="text-sm text-[#77736a]">Seja a primeira pessoa a comentar.</li>}
             </ul>
           </div>
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-[1400px] px-5 py-14 sm:px-8 lg:px-12 lg:py-16">
-        <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-[#a35d3e]">Continue explorando</p>
-        <h2 className="mb-8 font-serif text-2xl font-semibold sm:text-3xl">Leitores deste livro também leram</h2>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4">
-          {related.map((b) => (
-            <button className="group min-w-0 text-left" key={b.id} onClick={() => p.onOpenBook(b.id)} type="button">
-              <div className="transition group-hover:-translate-y-1"><BookCover book={b} compact /></div>
-              <h3 className="mt-4 truncate font-serif text-lg font-semibold">{b.title}</h3>
-              <p className="truncate text-xs text-[#77736a]">{b.author} · ★ {b.rating}</p>
-            </button>
-          ))}
         </div>
       </section>
 

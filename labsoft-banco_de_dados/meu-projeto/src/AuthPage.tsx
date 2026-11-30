@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
+import GenreSelector from "./GenreSelector"
 import {
   createUserProfile,
   fetchSubscriptionPlans,
@@ -59,6 +60,8 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
   const [availableUsers, setAvailableUsers] = useState<UserProfile[]>([])
   const [profileName, setProfileName] = useState("")
   const [profileAge, setProfileAge] = useState<number | "">("")
+  const [tastes, setTastes] = useState<string[]>([])
+  const [genresReady, setGenresReady] = useState(false)
 
   useEffect(() => {
     setErrors({})
@@ -115,7 +118,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
     setIsSubmitting(true)
     setErrors({})
     try {
-      const result = await createUserProfile(subscriptionId, trimmedName, isFirstProfile ? "titular" : "leitor", profileAge === "" ? undefined : Number(profileAge))
+      const result = await createUserProfile(subscriptionId, trimmedName, isFirstProfile ? "titular" : "leitor", profileAge === "" ? undefined : Number(profileAge), tastes)
       onSuccess({
         id: result.user.id,
         name: result.user.name,
@@ -215,6 +218,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
         onClick={() => {
           setProfileName("")
           setProfileAge("")
+          setTastes([])
           setErrors({})
           setProfileStep("create")
         }}
@@ -254,6 +258,8 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
         />
       </Field>
 
+      <GenreSelector onChange={setTastes} onReady={setGenresReady} selected={tastes} />
+
       {errors.form && (
         <p className="text-[13px] leading-relaxed text-[#a8402b]" role="alert">
           {errors.form}
@@ -262,7 +268,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
 
       <button
         className="h-12 w-full rounded-full bg-[#245947] text-[15px] font-bold text-white transition hover:bg-[#1b4637]"
-        disabled={isSubmitting}
+        disabled={isSubmitting || !genresReady}
         onClick={handleCreateUserProfile}
         type="button"
       >

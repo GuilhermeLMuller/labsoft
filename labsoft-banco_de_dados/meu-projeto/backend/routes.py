@@ -30,6 +30,22 @@ models.Base.metadata.create_all(bind=engine)
 
 security = HTTPBasic()
 
+@app.get("/livros/generos")
+def listar_generos():
+    session = SessionLocal()
+    try:
+        generos = {}
+        for (valor,) in session.query(models.Livro.genero).filter(models.Livro.genero.isnot(None)).all():
+            for parte in valor.split(";"):
+                nome = parte.strip()
+                if nome:
+                    chave = nome.casefold()
+                    if chave not in generos or nome < generos[chave]:
+                        generos[chave] = nome
+        return sorted(generos.values(), key=str.casefold)
+    finally:
+        session.close()
+
 def require_admin(credentials: HTTPBasicCredentials = Depends(security), id_usuario: int = Query(...)):
     session = SessionLocal()
     try:

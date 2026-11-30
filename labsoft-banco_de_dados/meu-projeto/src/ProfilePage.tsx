@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
+import GenreSelector from "./GenreSelector"
 import { createUserBookRecord, createUserProfile, deleteUserProfile, fetchBook, fetchSubscriptionAccount, fetchSubscriptionPlans, fetchUserBookRecords, fetchUserProfile, fetchUserReviews, listUsersBySubscription, updateSubscriptionPlan, updateUserAge, updateUserBookRecord, type SubscriptionPlan, type UserBookRecord, type UserProfile } from "./api"
 import { BookCover, Icon, type IconName } from "./shared"
 
@@ -20,12 +21,12 @@ type Props = {
 
 type Tab = "resumo" | "historico" | "favoritos" | "estatisticas" | "avaliacoes" | "assinatura"
 
-const tabs: { id: Tab; label: string; icon: IconName; public?: boolean }[] = [
+const tabs: { id: Tab; label: string; icon: IconName }[] = [
   { id: "resumo", label: "Resumo", icon: "home" },
   { id: "historico", label: "Histórico", icon: "clock" },
-  { id: "favoritos", label: "Favoritos", icon: "heart", public: true },
+  { id: "favoritos", label: "Favoritos", icon: "heart" },
   { id: "estatisticas", label: "Estatísticas", icon: "library" },
-  { id: "avaliacoes", label: "Avaliações", icon: "star", public: true },
+  { id: "avaliacoes", label: "Avaliações", icon: "star" },
   { id: "assinatura", label: "Assinatura", icon: "users" },
 ]
 
@@ -126,7 +127,6 @@ const inputClass =
 
 export default function ProfilePage({ name, userId, onToggleFavorite, onBack, onLogout, onOpenBook, progress, setProgress, downloaded, setDownloaded }: Props) {
   const [tab, setTab] = useState<Tab>("resumo")
-  const [visitor, setVisitor] = useState(false)
   const [readIds, setReadIds] = useState<number[]>([])
   const [profileFavorites, setProfileFavorites] = useState<number[]>([])
   const [records, setRecords] = useState<UserBookRecord[]>([])
@@ -138,6 +138,8 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
   const [subscriptionId, setSubscriptionId] = useState<number | null>(null)
   const [members, setMembers] = useState<UserProfile[]>([])
   const [newMember, setNewMember] = useState({ name: "", age: "" })
+  const [newMemberTastes, setNewMemberTastes] = useState<string[]>([])
+  const [genresReady, setGenresReady] = useState(false)
   const [planError, setPlanError] = useState("")
   const [profileError, setProfileError] = useState("")
   const [bookCatalog, setBookCatalog] = useState<Record<number, CatalogBook>>({})
@@ -191,20 +193,13 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
     }
   }, [setDownloaded, setProgress, userId])
 
-  const visibleTabs = visitor ? tabs.filter((t) => t.public) : tabs
-  const current = visibleTabs.some((t) => t.id === tab) ? tab : visibleTabs[0].id
+  const current = tab
   const initials = name.trim().slice(0, 2).toUpperCase()
   const reading = records.filter((record) => !record.lido && (record.lendo || record.pagina_lendo !== null))
   const recent = records.filter((record) => record.data_visualizado).sort((a, b) => (b.data_visualizado ?? "").localeCompare(a.data_visualizado ?? ""))
   const selectedPlan = plans.find((item) => item.id === plan)
   const favoriteBooks = profileFavorites.map((id) => bookCatalog[id] ?? byId(id))
   const formatPrice = (price: number) => price.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
-
-  const toggleVisitor = () => {
-    const next = !visitor
-    setVisitor(next)
-    if (next && !tabs.find((t) => t.id === tab)?.public) setTab("favoritos")
-  }
 
   const persistBookState = async (bookId: number, field: "lido" | "baixado" | "favoritado" | "pagina", value: boolean | number) => {
     const current = records.find((record) => record.id_livro === bookId)
@@ -252,10 +247,12 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
       newMember.name.trim(),
       "leitor",
       age,
+      newMemberTastes,
     )
       .then((result) => {
         setMembers((current) => [...current, result.user])
         setNewMember({ name: "", age: "" })
+        setNewMemberTastes([])
       })
       .catch((error: Error) => setPlanError(error.message))
   }
@@ -314,15 +311,13 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
                   <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em]">
                     {userType || "Perfil"}
                   </span>
-                  {!visitor && (
-                    <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em]">
-                      Plano {displayPlanName(selectedPlan?.name)}
-                    </span>
-                  )}
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em]">
+                    Plano {displayPlanName(selectedPlan?.name)}
+                  </span>
                 </div>
                 <h1 className="mt-3 truncate font-serif text-4xl leading-tight tracking-tight sm:text-5xl">{name}</h1>
                 <p className="mt-2 text-sm text-[#e6eee9]/80">
-                  {!visitor && email}
+                  {email}
                 </p>
               </div>
             </div>
@@ -343,16 +338,6 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
           </div>
           <div className="relative flex flex-wrap items-center gap-2 border-t border-white/15 px-6 py-3 sm:px-10 lg:px-14">
             <button
-              aria-pressed={visitor}
-              className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold transition ${
-                visitor ? "bg-[#e7c98c] text-[#243329]" : "border border-white/25 hover:bg-white/10"
-              }`}
-              onClick={toggleVisitor}
-              type="button"
-            >
-              <Icon className="h-4 w-4" name="eye" /> {visitor ? "Sair da visão de visitante" : "Ver como outro usuário"}
-            </button>
-            <button
               className="ml-auto inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold text-white/85 transition hover:bg-white/10"
               onClick={onLogout}
               type="button"
@@ -362,12 +347,6 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
           </div>
         </div>
 
-        {visitor && (
-          <p className="mt-4 flex items-start gap-2 rounded-xl bg-[#efeae0] px-4 py-3 text-sm text-[#5a574f]" role="status">
-            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#a35d3e]" name="eye" />
-            Esta é a visão de outros usuários que clicam no seu perfil: apenas favoritos e avaliações públicas.
-          </p>
-        )}
         {profileError && (
           <p className="mt-4 rounded-xl border border-[#e5b7aa] bg-[#fff4f0] px-4 py-3 text-sm text-[#a8402b]" role="alert">
             {profileError}
@@ -375,7 +354,7 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
         )}
 
         <div className="mt-6 flex gap-1 overflow-x-auto border-b border-[#ded8cb]" role="tablist">
-          {visibleTabs.map((t) => (
+          {tabs.map((t) => (
             <button
               aria-selected={current === t.id}
               className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition ${
@@ -465,7 +444,7 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
 
         {current === "historico" && (
           <div>
-            <SectionTitle eyebrow="Leituras e downloads" title="Seu histórico" />
+            <SectionTitle eyebrow="Livros visitados" title="Seu histórico" />
             <p className="mb-5 text-sm text-[#77736a]">
               {readIds.length} livros marcados como lidos · {downloaded.length} baixados para leitura offline.
             </p>
@@ -511,9 +490,9 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
 
         {current === "favoritos" && (
           <div>
-            <SectionTitle eyebrow={visitor ? "Indicações públicas" : "Livros que você indica"} title="Favoritos" />
+            <SectionTitle eyebrow="Livros que você indica" title="Favoritos" />
             {profileFavorites.length === 0 ? (
-              <Empty icon="heart" text="Favorite livros no catálogo e eles aparecem aqui, visíveis para quem abrir seu perfil." title="Nenhum favorito ainda" />
+              <Empty icon="heart" text="Favorite livros no catálogo e eles aparecem aqui." title="Nenhum favorito ainda" />
             ) : (
               <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-5">
                 {favoriteBooks.map((b) => {
@@ -522,7 +501,6 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
                     <article key={id}>
                       <div className="relative">
                         <FavoriteCover book={b} />
-                        {!visitor && (
                           <button
                             aria-label={`Remover ${b.title} dos favoritos`}
                             aria-pressed="true"
@@ -540,7 +518,6 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
                           >
                             <Icon className="h-4 w-4" filled name="heart" />
                           </button>
-                        )}
                       </div>
                       <h3 className="mt-4 truncate font-serif text-lg font-semibold">
                         <button className="hover:underline" onClick={() => onOpenBook(id)} type="button">{b.title}</button>
@@ -689,10 +666,13 @@ export default function ProfilePage({ name, userId, onToggleFavorite, onBack, on
                 ))}
               </ul>
               {selectedPlan && members.length < selectedPlan.max_users && (
-                <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={addMember}>
+                <form className="mt-4 flex flex-col gap-3" onSubmit={addMember}>
+                  <div className="flex flex-col gap-3 sm:flex-row">
                   <input aria-label="Nome do perfil" className={`${inputClass} flex-1`} onChange={(e) => setNewMember({ ...newMember, name: e.target.value })} placeholder="Nome do perfil" value={newMember.name} />
                   <input aria-label="Idade do perfil" className={`${inputClass} sm:w-28`} onChange={(e) => setNewMember({ ...newMember, age: e.target.value })} placeholder="Idade" type="number" value={newMember.age} />
-                  <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#245947] px-5 text-sm font-bold text-white transition hover:bg-[#1b4637]" type="submit">
+                  </div>
+                  <GenreSelector onChange={setNewMemberTastes} onReady={setGenresReady} selected={newMemberTastes} />
+                  <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#245947] px-5 text-sm font-bold text-white transition hover:bg-[#1b4637]" disabled={!genresReady} type="submit">
                     <Icon className="h-4 w-4" name="plus" /> Adicionar
                   </button>
                 </form>
