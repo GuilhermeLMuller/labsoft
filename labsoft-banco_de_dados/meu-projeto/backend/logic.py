@@ -378,6 +378,8 @@ def create_user(new_user):
         id_assinatura = new_user.get("id_assinatura")
         nome = new_user.get("nome")
         tipo_usuario = new_user.get("tipo_usuario")
+        if isinstance(tipo_usuario, str):
+            tipo_usuario = tipo_usuario.strip().lower()
         idade = new_user.get("idade")
         gostos = new_user.get("gostos", [])
         estatisticas = new_user.get("estatisticas", {})
@@ -385,7 +387,7 @@ def create_user(new_user):
         if not id_assinatura or not nome or not tipo_usuario:
             raise ValueError("Faltam dados obrigatórios")
 
-        if tipo_usuario not in {"leitor", "autor"}:
+        if tipo_usuario not in {"leitor", "autor", "titular"}:
             raise ValueError("Tipo de usuário inválido")
 
         assinatura = session.get(models.Assinatura, id_assinatura)

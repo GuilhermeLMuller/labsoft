@@ -424,7 +424,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
           </h2>
           <ul className="mt-10 space-y-4 text-[15px] text-white/80">
             {profileStep === "auth"
-              ? ["Acompanhe sua leitura com barra de progresso", "Salve favoritos e receba recomendações", "Veja suas estatísticas mensais de leitura"].map((item) => (
+              ? ["Acompanhe sua leitura com barra de progresso", "Salve favoritos e receba recomendações", "Veja suas estatísticas de leitura"].map((item) => (
                   <li className="flex items-start gap-3" key={item}>
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#e9d5a5]" />
                     {item}
@@ -439,7 +439,7 @@ export default function AuthPage({ mode, onModeChange, onClose, onSuccess }: Pro
           </ul>
         </div>
 
-        <p className="relative text-sm text-white/55">Mais de 12 mil leitores já leem na POLIvraria todos os dias.</p>
+        <p className="relative text-sm text-white/55">Junte-se aos nossos leitores!</p>
       </aside>
 
       <main className="relative flex flex-col px-5 py-6 sm:px-10">
