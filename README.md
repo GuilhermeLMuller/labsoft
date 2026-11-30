@@ -1,6 +1,7 @@
 # Como executar o projeto
 
-O projeto usa um frontend React/Vite, um backend FastAPI e um banco PostgreSQL remoto. O Docker Compose inicia o frontend e o backend; não é necessário instalar PostgreSQL localmente.
+O projeto usa um frontend React/Vite, um backend FastAPI e um banco PostgreSQL remoto. O Docker Compose inicia o frontend e o backend.
+
 
 ## Pré-requisitos
 

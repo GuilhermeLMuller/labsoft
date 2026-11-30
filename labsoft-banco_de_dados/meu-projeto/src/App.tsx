@@ -5,8 +5,7 @@ import ProfilePage from "./ProfilePage"
 import SearchResultsPage from "./SearchResultsPage"
 import AdminPage from "./AdminPage"
 import DashboardPage from "./DashboardPage"
-import { fetchUserBookRecords } from "./api"
-import { type BookList } from "./shared"
+import { fetchBook, fetchUserBookRecords, type BookDetailsResponse, type UserBookRecord } from "./api"
 
 type IconName =
   | "book"
@@ -84,81 +83,48 @@ function Icon({ name, className = "h-5 w-5", filled = false }: { name: IconName;
   )
 }
 
-const books = [
-  {
-    id: 1,
-    title: "A Vida Invisível",
-    author: "Marta Reis",
-    genre: "Romance",
-    rating: "4,8",
-    color: "from-[#2f604d] to-[#183b2e]",
-    accent: "#e9d5a5",
-    mark: "um romance",
-  },
-  {
-    id: 2,
-    title: "Além das Montanhas",
-    author: "Caio Tavares",
-    genre: "Aventura",
-    rating: "4,7",
-    color: "from-[#cb754a] to-[#8e3f31]",
-    accent: "#f9e1b8",
-    mark: "uma jornada",
-  },
-  {
-    id: 3,
-    title: "O Jardim de Inverno",
-    author: "Helena Duarte",
-    genre: "Romance",
-    rating: "4,9",
-    color: "from-[#768d84] to-[#344d46]",
-    accent: "#eff1df",
-    mark: "memórias",
-  },
-  {
-    id: 4,
-    title: "Breve História do Tempo",
-    author: "André Lins",
-    genre: "Ciência",
-    rating: "4,6",
-    color: "from-[#293a60] to-[#161d35]",
-    accent: "#dbd5be",
-    mark: "ideias",
-  },
-  {
-    id: 5,
-    title: "O Último Café",
-    author: "Luiza Mota",
-    genre: "Contos",
-    rating: "4,5",
-    color: "from-[#a45437] to-[#5b2d24]",
-    accent: "#f5dfbe",
-    mark: "encontros",
-  },
-]
+const api = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "")
+const RECOMMENDATIONS_PAGE_SIZE = 20
 
-const genres = ["Todos", "Romance", "Aventura", "Ciência", "Contos"]
+type Recommendation = {
+  id: number
+  titulo: string | null
+  autor: string
+  genero: string | null
+  sinopse: string | null
+  media_estrelas: number
+  total_avaliacoes: number
+  motivo: "genero_preferido" | "mais_bem_avaliados"
+}
 
-function BookCover({ book, compact = false }: { book: (typeof books)[number]; compact?: boolean }) {
+const recommendationReason: Record<Recommendation["motivo"], string> = {
+  genero_preferido: "Com base nos seus gostos",
+  mais_bem_avaliados: "Mais bem avaliados",
+}
+
+// "Romance; ficção absurda" -> ["Romance", "ficção absurda"]
+function splitGenres(genero: string | null) {
+  return (genero ?? "").split(";").map((item) => item.trim()).filter(Boolean)
+}
+
+function RecommendedCover({ book }: { book: Pick<BookDetailsResponse, "id" | "titulo" | "autor"> }) {
+  const [failed, setFailed] = useState(false)
   return (
-    <div
-      className={`relative overflow-hidden rounded-md bg-gradient-to-br ${book.color} ${compact ? "aspect-[3/4.15]" : "aspect-[3/4.35]"} shadow-[0_14px_30px_rgba(41,30,22,0.16)]`}
-    >
-      <div className="absolute inset-y-0 left-0 w-[7%] bg-black/15" />
-      <div className="absolute left-[17%] right-[10%] top-[14%] h-px bg-white/35" />
-      <div className="absolute inset-x-[12%] top-[23%] text-center">
-        <p className="font-serif text-[9px] uppercase tracking-[0.25em] text-white/65 sm:text-[10px]">{book.mark}</p>
-        <h3 className={`${compact ? "mt-2 text-lg" : "mt-3 text-xl sm:text-2xl"} font-serif leading-[1.05] text-white`}>
-          {book.title}
-        </h3>
-      </div>
-      <div
-        className="absolute bottom-[18%] left-1/2 h-12 w-12 -translate-x-1/2 rounded-full border border-white/40 opacity-70"
-        style={{ boxShadow: `inset 0 0 0 8px ${book.accent}22` }}
-      />
-      <p className="absolute inset-x-0 bottom-[8%] text-center text-[8px] uppercase tracking-[0.22em] text-white/70">
-        {book.author}
-      </p>
+    <div className="relative aspect-[3/4.35] overflow-hidden rounded-md bg-gradient-to-br from-[#2f604d] to-[#183b2e] shadow-[0_14px_30px_rgba(41,30,22,0.16)]">
+      {failed ? (
+        <div className="absolute inset-x-[12%] top-[23%] text-center">
+          <h3 className="font-serif text-xl leading-[1.05] text-white">{book.titulo || "Sem título"}</h3>
+          <p className="mt-3 text-[8px] uppercase tracking-[0.22em] text-white/70">{book.autor}</p>
+        </div>
+      ) : (
+        <img
+          alt={`Capa de ${book.titulo || "livro sem título"}`}
+          className="h-full w-full object-cover"
+          loading="lazy"
+          onError={() => setFailed(true)}
+          src={`${api}/livro/${book.id}/capa`}
+        />
+      )}
     </div>
   )
 }
@@ -173,15 +139,22 @@ export default function App() {
   const [currentView, setCurrentView] = useState<"home" | "profile" | "search" | "book" | "admin" | "dashboard">("home")
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null)
   const [lastView, setLastView] = useState<"home" | "search">("home")
-  const [lists, setLists] = useState<BookList[]>([])
   const [downloaded, setDownloaded] = useState<number[]>([])
   const [progress, setProgress] = useState<Record<number, number>>({})
+  const [readingBooks, setReadingBooks] = useState<{ book: BookDetailsResponse; page: number }[]>([])
+  const [readingLoading, setReadingLoading] = useState(false)
+  const [readingError, setReadingError] = useState("")
   const [reviews, setReviews] = useState<Record<number, Review[]>>(initialReviews)
+  const [recommended, setRecommended] = useState<Recommendation[]>([])
+  const [recommendedLoading, setRecommendedLoading] = useState(false)
+  const [recommendedError, setRecommendedError] = useState("")
+  const [recommendedHasMore, setRecommendedHasMore] = useState(false)
   const updateProgress = useCallback((id: number, page: number) => {
     setProgress((current) => ({ ...current, [id]: page }))
   }, [])
 
   useEffect(() => {
+    setProgress({})
     if (!user) {
       setFavorites([])
       return
@@ -199,19 +172,105 @@ export default function App() {
     }
   }, [user])
 
-  const visibleBooks = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("pt-BR")
-    return books.filter((book) => {
-      const matchesGenre = genre === "Todos" || book.genre === genre
-      const matchesQuery =
-        !normalizedQuery ||
-        `${book.title} ${book.author} ${book.genre}`.toLocaleLowerCase("pt-BR").includes(normalizedQuery)
-      return matchesGenre && matchesQuery
-    })
-  }, [genre, query])
+  useEffect(() => {
+    if (!user || currentView !== "home") {
+      setReadingBooks([])
+      setReadingError("")
+      setReadingLoading(false)
+      return
+    }
+    let active = true
+    setReadingBooks([])
+    setReadingLoading(true)
+    setReadingError("")
+    async function loadReadingBooks(userId: number) {
+      const records: UserBookRecord[] = []
+      let batch: UserBookRecord[]
+      do {
+        batch = await fetchUserBookRecords(userId, records.length)
+        records.push(...batch)
+      } while (batch.length === 100)
+      const inProgress = records.filter((record) => !record.lido && (record.lendo || (record.pagina_lendo ?? 0) > 0))
+      return Promise.all(inProgress.map(async (record) => ({
+        book: await fetchBook(record.id_livro),
+        page: record.pagina_lendo && record.pagina_lendo > 0 ? record.pagina_lendo : 1,
+      })))
+    }
+    loadReadingBooks(user.id)
+      .then((items) => { if (active) setReadingBooks(items) })
+      .catch((error: unknown) => { if (active) setReadingError(error instanceof Error ? error.message : "Não foi possível carregar suas leituras.") })
+      .finally(() => { if (active) setReadingLoading(false) })
+    return () => { active = false }
+  }, [user?.id, currentView])
+
+  const fetchRecommendations = useCallback(async (userId: number, offset: number) => {
+    const response = await fetch(`${api}/data/usuarios/${userId}/recomendacoes?offset=${offset}&limit=${RECOMMENDATIONS_PAGE_SIZE}`)
+    const data = await response.json()
+    if (!response.ok) throw new Error(typeof data.message === "string" ? data.message : "Não foi possível carregar as recomendações.")
+    return data as Recommendation[]
+  }, [])
+
+  useEffect(() => {
+    if (!user) {
+      setRecommended([])
+      setRecommendedHasMore(false)
+      setRecommendedError("")
+      return
+    }
+    let active = true
+    setRecommendedLoading(true)
+    setRecommendedError("")
+    fetchRecommendations(user.id, 0)
+      .then((items) => {
+        if (!active) return
+        setRecommended(items)
+        setRecommendedHasMore(items.length === RECOMMENDATIONS_PAGE_SIZE && items[0]?.motivo === "genero_preferido")
+      })
+      .catch((error) => {
+        if (!active) return
+        setRecommended([])
+        setRecommendedHasMore(false)
+        setRecommendedError(error instanceof Error ? error.message : "Não foi possível carregar as recomendações.")
+      })
+      .finally(() => { if (active) setRecommendedLoading(false) })
+    return () => { active = false }
+  }, [user?.id, fetchRecommendations])
+
+  const loadMoreRecommended = async () => {
+    if (!user) return
+    setRecommendedLoading(true)
+    setRecommendedError("")
+    try {
+      const items = await fetchRecommendations(user.id, recommended.length)
+      setRecommended((current) => [...current, ...items])
+      setRecommendedHasMore(items.length === RECOMMENDATIONS_PAGE_SIZE)
+    } catch (error) {
+      setRecommendedError(error instanceof Error ? error.message : "Não foi possível carregar mais recomendações.")
+    } finally {
+      setRecommendedLoading(false)
+    }
+  }
+
+  // Filtros de gênero montados a partir das recomendações recebidas
+  const recommendedGenres = useMemo(
+    () => ["Todos", ...Array.from(new Set(recommended.flatMap((book) => splitGenres(book.genero))))],
+    [recommended],
+  )
+  const activeGenre = recommendedGenres.includes(genre) ? genre : "Todos"
+  const visibleRecommended = useMemo(
+    () => (activeGenre === "Todos" ? recommended : recommended.filter((book) => splitGenres(book.genero).includes(activeGenre))),
+    [recommended, activeGenre],
+  )
 
   const toggleFavorite = (id: number) => {
     setFavorites((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  const logout = () => {
+    setUser(null)
+    setDownloaded([])
+    setMenuOpen(false)
+    setCurrentView("home")
   }
 
   const openBook = (id: number) => {
@@ -242,16 +301,11 @@ export default function App() {
           name={user.name}
           userId={user.id}
           onBack={() => setCurrentView("home")}
-          onLogout={() => {
-            setUser(null)
-            setCurrentView("home")
-          }}
+          onLogout={logout}
           onOpenBook={openBook}
           onToggleFavorite={toggleFavorite}
           progress={progress}
           setProgress={updateProgress}
-          lists={lists}
-          setLists={setLists}
           downloaded={downloaded}
           setDownloaded={setDownloaded}
         />
@@ -270,7 +324,6 @@ export default function App() {
         userId={user?.id ?? null}
         downloaded={downloaded}
         favorites={favorites}
-        lists={lists}
         onBack={() => {
           setSelectedBookId(null)
           setCurrentView(lastView)
@@ -287,7 +340,6 @@ export default function App() {
         progress={progress}
         reviews={reviews[selectedBookId] ?? []}
         setDownloaded={setDownloaded}
-        setLists={setLists}
         setProgress={updateProgress}
         user={user?.name ?? null}
       />
@@ -309,14 +361,8 @@ export default function App() {
             <a className="font-semibold text-[#245947]" href="#inicio">
               Início
             </a>
-            <a className="transition hover:text-[#245947]" href="#explorar">
-              Explorar
-            </a>
             {user && (
               <>
-                <a className="transition hover:text-[#245947]" href="#biblioteca">
-                  Minha biblioteca
-                </a>
                 <button className="transition hover:text-[#245947]" onClick={() => setCurrentView("profile")} type="button">
                   Meu perfil
                 </button>
@@ -346,14 +392,14 @@ export default function App() {
           {user ? (
             <button
               className="hidden h-10 items-center gap-2 rounded-full border border-[#ddd7ca] bg-white/70 px-3 text-sm font-medium sm:flex"
-              onClick={() => setCurrentView("profile")}
-              title="Abrir meu perfil"
+              onClick={logout}
+              title="Sair da conta"
               type="button"
             >
               <span className="grid h-7 w-7 place-items-center rounded-full bg-[#e7ded0] text-[#6c503d]">
                 <Icon name="user" className="h-4 w-4" />
               </span>
-              {user.name} · Sair
+              Sair
             </button>
           ) : (
             <div className="hidden items-center gap-2 sm:flex">
@@ -386,7 +432,7 @@ export default function App() {
         {menuOpen && (
           <nav className="border-t border-[#ded8cb] bg-[#f8f5ef] px-5 py-4 text-sm md:hidden">
             <div className="flex flex-col gap-1">
-              {(user ? ["Início", "Explorar", "Minha biblioteca", "Meu perfil"] : ["Início", "Explorar"]).map((item) => (
+              {(user ? ["Início", "Meu perfil"] : ["Início"]).map((item) => (
                 <a
                   className="rounded-lg px-3 py-2.5 font-medium hover:bg-[#eee9df]"
                   href={item === "Meu perfil" ? "#perfil" : "#inicio"}
@@ -403,6 +449,7 @@ export default function App() {
               ))}
               {user?.type === "administrador" && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df]" onClick={() => { setCurrentView("admin"); setMenuOpen(false) }} type="button">Administrar livros</button>}
               {user?.type === "administrador" && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df]" onClick={() => { setCurrentView("dashboard"); setMenuOpen(false) }} type="button">Dashboard</button>}
+              {user && <button className="rounded-lg px-3 py-2.5 text-left font-medium hover:bg-[#eee9df] sm:hidden" onClick={logout} type="button">Sair</button>}
               {!user && (
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#ded8cb] pt-4">
                   <button className="h-11 rounded-full border border-[#245947] font-semibold text-[#245947]" onClick={() => { setMenuOpen(false); setAuthMode("login") }} type="button">Entrar</button>
@@ -474,36 +521,34 @@ export default function App() {
               Ver biblioteca <Icon name="chevron" className="h-4 w-4" />
             </a>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {books.slice(0, 2).map((book, index) => (
+          {readingLoading ? (
+            <p role="status" className="text-sm text-[#77736a]">Carregando suas leituras...</p>
+          ) : readingError ? (
+            <p role="alert" className="text-sm text-[#a8402b]">{readingError}</p>
+          ) : readingBooks.length === 0 ? (
+            <p className="text-sm text-[#77736a]">Você ainda não tem livros em andamento.</p>
+          ) : <div className="grid gap-4 lg:grid-cols-2">
+            {readingBooks.map(({ book, page }) => (
               <article
                 className="flex min-w-0 gap-5 rounded-2xl border border-[#ded8cb] bg-white/60 p-4 sm:items-center sm:gap-6 sm:p-5"
                 key={book.id}
               >
                 <div className="w-[92px] shrink-0 sm:w-[112px]">
-                  <BookCover book={book} compact />
+                  <RecommendedCover book={book} />
                 </div>
                 <div className="min-w-0 flex-1 py-1">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8d6e57]">{book.genre}</span>
-                  <h3 className="mt-1 truncate font-serif text-xl font-semibold">{book.title}</h3>
-                  <p className="mt-1 text-sm text-[#77736a]">{book.author}</p>
-                  <div className="mt-5">
-                    <div className="mb-2 flex items-center justify-between text-xs text-[#77736a]">
-                      <span>Página {index === 0 ? "126 de 284" : "78 de 310"}</span>
-                      <span>{index === 0 ? "44%" : "25%"}</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-[#dfdcd4]">
-                      <div className="h-full rounded-full bg-[#b55f40]" style={{ width: index === 0 ? "44%" : "25%" }} />
-                    </div>
-                  </div>
-                  <button className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#245947]" type="button">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8d6e57]">{book.genero || "Sem gênero"}</span>
+                  <h3 className="mt-1 truncate font-serif text-xl font-semibold">{book.titulo || "Sem título"}</h3>
+                  <p className="mt-1 text-sm text-[#77736a]">{book.autor}</p>
+                  <p className="mt-5 text-xs text-[#77736a]">Página {page}</p>
+                  <button className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#245947]" onClick={() => openBook(book.id)} type="button">
                     <Icon name="book" className="h-4 w-4" />
                     Continuar lendo
                   </button>
                 </div>
               </article>
             ))}
-          </div>
+          </div>}
         </section>
         )}
 
@@ -513,99 +558,92 @@ export default function App() {
               <div>
                 <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-[#a35d3e]">Escolhidos para você</p>
                 <h2 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">Recomendados</h2>
+                {recommended[0] && <p className="mt-1 text-sm text-[#77736a]">{recommendationReason[recommended[0].motivo]}</p>}
               </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {genres.map((item) => (
-                  <button
-                    className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                      genre === item ? "bg-[#245947] text-white" : "border border-[#d4cdbf] bg-[#f8f5ef] text-[#656159]"
-                    }`}
-                    key={item}
-                    onClick={() => setGenre(item)}
-                    type="button"
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
+              {recommendedGenres.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {recommendedGenres.map((item) => (
+                    <button
+                      className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                        activeGenre === item ? "bg-[#245947] text-white" : "border border-[#d4cdbf] bg-[#f8f5ef] text-[#656159]"
+                      }`}
+                      key={item}
+                      onClick={() => setGenre(item)}
+                      type="button"
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {visibleBooks.length > 0 ? (
-              <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-5">
-                {visibleBooks.map((book) => {
-                  const isFavorite = favorites.includes(book.id)
-                  return (
-                    <article className="group min-w-0" key={book.id}>
-                      <div className="relative">
-                        <BookCover book={book} />
-                        <button
-                          aria-label={isFavorite ? `Remover ${book.title} dos favoritos` : `Favoritar ${book.title}`}
-                          className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full shadow-sm transition ${
-                            isFavorite ? "bg-[#b65c40] text-white" : "bg-[#fffdf8]/90 text-[#4f4c46] hover:text-[#b65c40]"
-                          }`}
-                          onClick={() => toggleFavorite(book.id)}
-                          type="button"
-                        >
-                          <Icon name="heart" className="h-4 w-4" filled={isFavorite} />
-                        </button>
-                      </div>
-                      <div className="pt-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#98735b]">{book.genre}</span>
-                          <span className="text-xs font-semibold text-[#77736a]">★ {book.rating}</span>
-                        </div>
-                        <h3 className="mt-1 truncate font-serif text-lg font-semibold">{book.title}</h3>
-                        <p className="mt-1 truncate text-xs text-[#77736a]">{book.author}</p>
-                      </div>
-                    </article>
-                  )
-                })}
+            {!user ? (
+              <div className="mt-8 rounded-2xl border border-dashed border-[#c9c1b2] py-16 text-center">
+                <Icon name="book" className="mx-auto h-7 w-7 text-[#8c877d]" />
+                <h3 className="mt-3 font-serif text-xl font-semibold">Recomendações feitas para você</h3>
+                <p className="mt-1 text-sm text-[#77736a]">Entre na sua conta para ver livros escolhidos com base nos seus gostos.</p>
+                <button className="mt-5 text-sm font-bold text-[#245947]" onClick={() => setAuthMode("login")} type="button">Entrar</button>
               </div>
+            ) : recommendedError ? (
+              <p role="alert" className="mt-8 rounded-xl bg-[#f6e3df] p-4 text-[#8a2f22]">{recommendedError}</p>
+            ) : recommendedLoading && recommended.length === 0 ? (
+              <p role="status" className="mt-8 text-[#77736a]">Carregando recomendações...</p>
+            ) : visibleRecommended.length > 0 ? (
+              <>
+                <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-5">
+                  {visibleRecommended.map((book) => {
+                    const isFavorite = favorites.includes(book.id)
+                    const title = book.titulo || "Sem título"
+                    return (
+                      <article className="group min-w-0" key={book.id}>
+                        <div className="relative">
+                          <button aria-label={`Abrir ${title}`} className="block w-full text-left" onClick={() => openBook(book.id)} type="button">
+                            <RecommendedCover book={book} />
+                          </button>
+                          <button
+                            aria-label={isFavorite ? `Remover ${title} dos favoritos` : `Favoritar ${title}`}
+                            className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full shadow-sm transition ${
+                              isFavorite ? "bg-[#b65c40] text-white" : "bg-[#fffdf8]/90 text-[#4f4c46] hover:text-[#b65c40]"
+                            }`}
+                            onClick={() => toggleFavorite(book.id)}
+                            type="button"
+                          >
+                            <Icon name="heart" className="h-4 w-4" filled={isFavorite} />
+                          </button>
+                        </div>
+                        <div className="pt-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-[#98735b]">{splitGenres(book.genero)[0] ?? "Sem gênero"}</span>
+                            <span className="shrink-0 text-xs font-semibold text-[#77736a]">
+                              {book.total_avaliacoes > 0 ? `★ ${book.media_estrelas.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` : "Sem avaliações"}
+                            </span>
+                          </div>
+                          <button className="mt-1 block w-full truncate text-left font-serif text-lg font-semibold" onClick={() => openBook(book.id)} type="button">{title}</button>
+                          <p className="mt-1 truncate text-xs text-[#77736a]">{book.autor}</p>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+                {recommendedHasMore && (
+                  <div className="mt-10 text-center">
+                    <button className="rounded-full border border-[#245947] px-6 py-2.5 text-sm font-bold text-[#245947] disabled:opacity-50" disabled={recommendedLoading} onClick={loadMoreRecommended} type="button">
+                      {recommendedLoading ? "Carregando..." : "Ver mais recomendações"}
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="mt-8 rounded-2xl border border-dashed border-[#c9c1b2] py-16 text-center">
                 <Icon name="search" className="mx-auto h-7 w-7 text-[#8c877d]" />
-                <h3 className="mt-3 font-serif text-xl font-semibold">Nenhum livro encontrado</h3>
-                <p className="mt-1 text-sm text-[#77736a]">Tente outro título, autor ou gênero.</p>
-                <button
-                  className="mt-5 text-sm font-bold text-[#245947]"
-                  onClick={() => {
-                    setQuery("")
-                    setGenre("Todos")
-                  }}
-                  type="button"
-                >
-                  Limpar busca
-                </button>
+                <h3 className="mt-3 font-serif text-xl font-semibold">Nenhuma recomendação por enquanto</h3>
+                <p className="mt-1 text-sm text-[#77736a]">Atualize seus gostos no perfil ou avalie alguns livros para receber sugestões.</p>
               </div>
             )}
           </div>
         </section>
 
-        {user && (
-        <section className="mx-auto max-w-[1400px] px-5 py-14 sm:px-8 lg:px-12 lg:py-20">
-          <div className="grid overflow-hidden rounded-[24px] bg-[#c76745] text-white lg:grid-cols-[1.15fr_0.85fr]">
-            <div className="px-7 py-10 sm:px-12 lg:px-14 lg:py-14">
-              <Icon name="clock" className="h-7 w-7 text-[#f5d79c]" />
-              <h2 className="mt-5 max-w-md font-serif text-3xl font-semibold leading-tight sm:text-4xl">
-                Todo leitor tem seu próprio ritmo.
-              </h2>
-              <p className="mt-4 max-w-lg text-sm leading-6 text-white/80 sm:text-base">
-                Em março, você leu 428 páginas. São 18% a mais que no mês passado.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 border-t border-white/20 lg:border-l lg:border-t-0">
-              <div className="flex flex-col justify-center border-r border-white/20 p-7 text-center">
-                <strong className="font-serif text-4xl sm:text-5xl">3</strong>
-                <span className="mt-2 text-xs uppercase tracking-[0.14em] text-white/70">Livros lidos</span>
-              </div>
-              <div className="flex flex-col justify-center p-7 text-center">
-                <strong className="font-serif text-4xl sm:text-5xl">12h</strong>
-                <span className="mt-2 text-xs uppercase tracking-[0.14em] text-white/70">Tempo de leitura</span>
-              </div>
-            </div>
-          </div>
-        </section>
-        )}
       </main>
 
       <footer className="border-t border-[#ddd7ca] py-8">

@@ -165,10 +165,12 @@ def list_users_by_assinatura(id_assinatura):
         session.close()
 
 
-def list_usuarios(nome = None, tipo = None, idade = None, id_assinatura = None, offset: int = 0, limit: int = 20):
+def list_usuarios(nome = None, tipo = None, idade = None, id_assinatura = None, offset: int = 0, limit: int = 20, id_usuario = None):
     session = SessionLocal()
     try:
         usuarios = session.query(models.Usuario)
+        if id_usuario is not None:
+            usuarios = usuarios.filter(models.Usuario.id_usuario == id_usuario)
         if nome:
             usuarios = usuarios.filter(models.Usuario.nome.ilike(f"%{nome}%"))
         if tipo:
@@ -376,6 +378,8 @@ def create_user(new_user):
         id_assinatura = new_user.get("id_assinatura")
         nome = new_user.get("nome")
         tipo_usuario = new_user.get("tipo_usuario")
+        if isinstance(tipo_usuario, str):
+            tipo_usuario = tipo_usuario.strip().lower()
         idade = new_user.get("idade")
         gostos = new_user.get("gostos", [])
         estatisticas = new_user.get("estatisticas", {})
@@ -383,7 +387,7 @@ def create_user(new_user):
         if not id_assinatura or not nome or not tipo_usuario:
             raise ValueError("Faltam dados obrigatórios")
 
-        if tipo_usuario not in {"leitor", "autor"}:
+        if tipo_usuario not in {"leitor", "autor", "titular"}:
             raise ValueError("Tipo de usuário inválido")
 
         assinatura = session.get(models.Assinatura, id_assinatura)
@@ -402,6 +406,8 @@ def create_user(new_user):
         )
         if plan and usuarios_ativos >= plan.maximo_acessos:
             raise ValueError("Limite de usuários atingido para esta assinatura.")
+
+        _validar_regras_titular(tipo_usuario, idade, eh_primeiro=(usuarios_ativos == 0))
 
         usuario = models.Usuario(
             id_assinatura=id_assinatura,
@@ -1498,6 +1504,17 @@ def get_livro_estatisticas(id_livro):
                 }
     finally:
         session.close()
+def abrir_livro_pdf(id_livro):
+    session = SessionLocal()
+    try:
+        livro = session.get(models.Livro, id_livro)
+        if not livro:
+            raise ValueError("Livro não encontrado")
+        return r2.get_object(Bucket=os.environ["R2_BUCKET_NAME"], Key=f"livros/{id_livro}.pdf")["Body"]
+    finally:
+        session.close()
+
+
 def ler_livro_pdf(id_livro):
     session = SessionLocal()
     try:

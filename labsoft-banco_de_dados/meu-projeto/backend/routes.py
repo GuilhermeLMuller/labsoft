@@ -3,7 +3,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from sqlalchemy import or_
 import secrets
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 import starlette.status as status
 from typing import List, Optional
 from database import engine
@@ -131,6 +131,7 @@ async def login(login_data: LoginInput):
 
 @app.get("/data/usuarios")
 async def get_usuarios(
+    id_usuario: Optional[int] = Query(None, description="Filtrar por ID do usuário"),
     nome: Optional[str] = Query(None, description="Filtrar por nome"),
     tipo: Optional[str] = Query(None, description="Filtrar por tipo"),
     idade: Optional[int] = Query(None, description="Filtrar por idade"),
@@ -138,7 +139,7 @@ async def get_usuarios(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ):
-    return list_usuarios(nome=nome, tipo=tipo, idade=idade, id_assinatura=id_assinatura, offset=offset, limit=limit)
+    return list_usuarios(nome=nome, tipo=tipo, idade=idade, id_assinatura=id_assinatura, offset=offset, limit=limit, id_usuario=id_usuario)
 
 
 @app.post("/data/usuarios")
@@ -372,7 +373,7 @@ async def delete_avaliacao_endpoint(avaliacao_data: DeleteAvaliacaoInput):
 @app.post("/data/livro_usuario")
 async def create_livro_usuario_endpoint(data: CreateLivroUsuarioInput):
     try:
-        return create_livro_usuario(data.model_dump())
+        return create_livro_usuario(data.model_dump(exclude_unset=True))
     except ValueError as exc:
         return JSONResponse(status_code=400, content={"message": str(exc)})
 
@@ -519,6 +520,22 @@ async def get_estatisticas_livro(id_livro: int):
         return JSONResponse(status_code=404, content={"message": str(exc)})
 
 #arquivos
+@app.get("/livro/{id_livro}/pdf/conteudo")
+def get_pdf_conteudo(id_livro: int):
+    try:
+        arquivo = abrir_livro_pdf(id_livro)
+    except ValueError as exc:
+        return JSONResponse(status_code=404, content={"message": str(exc)})
+
+    def conteudo():
+        try:
+            yield from arquivo.iter_chunks(chunk_size=64 * 1024)
+        finally:
+            arquivo.close()
+
+    return StreamingResponse(conteudo(), media_type="application/pdf")
+
+
 @app.get("/livro/{id_livro}/pdf")
 async def get_pdf(id_livro: int):
     try:
@@ -542,7 +559,7 @@ async def get_pdf_download(id_livro: int):
         return JSONResponse(status_code=404, content={"message": str(exc)})
 
 
-@app.get("/admin/dashboard")
+@app.get("/admin/dashboard", dependencies=[Depends(require_admin)])
 async def get_dashboard_endpoint(
     limit: int = Query(20, ge=1, le=100, description="Quantidade de conteúdos no ranking de acessos"),
 ):
